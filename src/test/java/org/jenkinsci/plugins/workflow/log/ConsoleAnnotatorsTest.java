@@ -13,8 +13,10 @@ import java.net.URL;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.sf.json.JSONObject;
 import org.htmlunit.HttpMethod;
 import org.htmlunit.WebRequest;
+import org.htmlunit.WebResponse;
 import org.htmlunit.util.NameValuePair;
 import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition;
 import org.jenkinsci.plugins.workflow.job.WorkflowJob;
@@ -32,8 +34,6 @@ public class ConsoleAnnotatorsTest {
 
     @Rule public JenkinsRule r = new JenkinsRule();
 
-    private static final Pattern STATE = Pattern.compile("\"consoleAnnotator\":\"([^\"]+)\"");
-
     @Test public void streamingProgressiveHtmlPassesAnnotatorState() throws Exception {
         WorkflowJob p = r.createProject(WorkflowJob.class, "p");
         p.setDefinition(new CpsFlowDefinition("echo 'first'; echo 'second'", true));
@@ -41,16 +41,17 @@ public class ConsoleAnnotatorsTest {
         long secondAt = JenkinsRule.getLog(b).indexOf("second");
         assertThat(secondAt, greaterThan(0L));
 
-        Matcher m = STATE.matcher(progressiveHtml(b, 0, null));
-        assertTrue("streaming meta carries the console annotator", m.find());
-        String state = m.group(1).replace("\\/", "/");
+        JSONObject meta = JSONObject.fromObject(part(progressiveHtml(b, 0, null), "meta"));
+        assertTrue("streaming meta carries the console annotator", meta.has("consoleAnnotator"));
+        String state = meta.getString("consoleAnnotator");
 
         // A later chunk fetched with that state continues the line count rather than starting over.
-        assertThat(progressiveHtml(b, secondAt, state), not(containsString("<i>line 1</i>")));
-        assertThat(progressiveHtml(b, secondAt, null), containsString("<i>line 1</i>"));
+        assertThat(part(progressiveHtml(b, secondAt, state), "text"), not(containsString("<i>line 1</i>")));
+        assertThat(part(progressiveHtml(b, secondAt, null), "text"), containsString("<i>line 1</i>"));
     }
 
-    private String progressiveHtml(WorkflowRun b, long start, String state) throws Exception {
+    /** Requests the log the way the console page does: {@code progressive-text.js} asks for {@code multipart/form-data}. */
+    private WebResponse progressiveHtml(WorkflowRun b, long start, String state) throws Exception {
         JenkinsRule.WebClient wc = r.createWebClient();
         WebRequest req = new WebRequest(new URL(r.getURL(), b.getUrl() + "logText/progressiveHtml"), HttpMethod.POST);
         req.setAdditionalHeader("Accept", "multipart/form-data, */*");
@@ -59,7 +60,19 @@ public class ConsoleAnnotatorsTest {
         }
         req.setRequestParameters(List.of(new NameValuePair("start", Long.toString(start))));
         wc.addCrumb(req);
-        return wc.getPage(req).getWebResponse().getContentAsString();
+        return wc.getPage(req).getWebResponse();
+    }
+
+    private static String part(WebResponse rsp, String name) {
+        Matcher boundary = Pattern.compile("boundary=([^;]+)").matcher(rsp.getResponseHeaderValue("Content-Type"));
+        assertTrue("multipart response", boundary.find());
+        for (String part : rsp.getContentAsString().split(Pattern.quote("--" + boundary.group(1)))) {
+            int body = part.indexOf("\r\n\r\n");
+            if (body != -1 && part.substring(0, body).contains("name=" + name)) {
+                return part.substring(body + 4);
+            }
+        }
+        throw new AssertionError("no " + name + " part in " + rsp.getContentAsString());
     }
 
     /** Numbers every line it sees; the count is the state passed between requests. */

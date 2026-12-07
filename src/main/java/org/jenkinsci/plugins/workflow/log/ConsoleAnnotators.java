@@ -88,9 +88,8 @@ public class ConsoleAnnotators {
     }
 
     /**
-     * What to call at the end of an override of {@link AnnotatedLargeText#writeHtmlTo}.
-     * Sets a response header, which a streaming request never sees: there, pass {@link #encodeAnnotator}
-     * to {@code putStreamingMeta("consoleAnnotator", …)} instead, when {@code isStreamingRequest} says so.
+     * What to call at the end of an override of {@link AnnotatedLargeText#writeHtmlTo}, unless {@code isStreamingRequest}:
+     * then pass {@link #encodeAnnotator} to {@code putStreamingMeta("consoleAnnotator", ...)} instead.
      */
     public static void setAnnotator(ConsoleAnnotator<?> annotator) throws IOException {
         StaplerResponse2 rsp = Stapler.getCurrentResponse2();
@@ -100,7 +99,7 @@ public class ConsoleAnnotators {
     }
 
     /**
-     * The state {@link #createAnnotator} reads back from the {@code X-ConsoleAnnotator} request header.
+     * The annotator state, as {@link #createAnnotator} reads it from the {@code X-ConsoleAnnotator} request header.
      */
     public static String encodeAnnotator(ConsoleAnnotator<?> annotator) throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
