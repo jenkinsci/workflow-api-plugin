@@ -89,8 +89,20 @@ public class ConsoleAnnotators {
 
     /**
      * What to call at the end of an override of {@link AnnotatedLargeText#writeHtmlTo}.
+     * Sets a response header, which a streaming request never sees: there, pass {@link #encodeAnnotator}
+     * to {@code putStreamingMeta("consoleAnnotator", …)} instead, when {@code isStreamingRequest} says so.
      */
     public static void setAnnotator(ConsoleAnnotator<?> annotator) throws IOException {
+        StaplerResponse2 rsp = Stapler.getCurrentResponse2();
+        if (rsp != null) {
+            rsp.setHeader("X-ConsoleAnnotator", encodeAnnotator(annotator));
+        }
+    }
+
+    /**
+     * The state {@link #createAnnotator} reads back from the {@code X-ConsoleAnnotator} request header.
+     */
+    public static String encodeAnnotator(ConsoleAnnotator<?> annotator) throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         @SuppressWarnings("deprecation") // TODO still used in the AnnotatedLargeText version
         Cipher sym = PASSING_ANNOTATOR.encrypt();
@@ -98,10 +110,7 @@ public class ConsoleAnnotators {
             oos.writeLong(System.currentTimeMillis());
             oos.writeObject(annotator);
         }
-        StaplerResponse2 rsp = Stapler.getCurrentResponse2();
-        if (rsp != null) {
-            rsp.setHeader("X-ConsoleAnnotator", new String(Base64.getEncoder().encode(baos.toByteArray()), StandardCharsets.US_ASCII));
-        }
+        return new String(Base64.getEncoder().encode(baos.toByteArray()), StandardCharsets.US_ASCII);
     }
 
     private ConsoleAnnotators() {}
