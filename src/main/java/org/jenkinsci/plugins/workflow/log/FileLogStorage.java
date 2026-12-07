@@ -55,6 +55,7 @@ import org.jenkinsci.plugins.workflow.flow.FlowExecutionOwner;
 import org.jenkinsci.plugins.workflow.graph.FlowNode;
 import org.kohsuke.accmod.Restricted;
 import org.kohsuke.accmod.restrictions.Beta;
+import org.kohsuke.stapler.Stapler;
 import org.kohsuke.stapler.framework.io.ByteBuffer;
 import org.kohsuke.stapler.framework.io.LargeText;
 
@@ -261,7 +262,11 @@ public final class FileLogStorage implements LogStorage {
                             super.flush();
                         }
                     });
-                    ConsoleAnnotators.setAnnotator(caos.getConsoleAnnotator());
+                    if (isStreamingRequest(Stapler.getCurrentRequest2())) {
+                        putStreamingMeta("consoleAnnotator", ConsoleAnnotators.encodeAnnotator(caos.getConsoleAnnotator()));
+                    } else {
+                        ConsoleAnnotators.setAnnotator(caos.getConsoleAnnotator());
+                    }
                     return r;
                 }
             }
