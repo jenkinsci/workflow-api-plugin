@@ -4,6 +4,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertTrue;
 
 import hudson.MarkupText;
@@ -34,27 +35,45 @@ public class ConsoleAnnotatorsTest {
 
     @Rule public JenkinsRule r = new JenkinsRule();
 
-    @Test public void streamingProgressiveHtmlPassesAnnotatorState() throws Exception {
-        WorkflowJob p = r.createProject(WorkflowJob.class, "p");
-        p.setDefinition(new CpsFlowDefinition("echo 'first'; echo 'second'", true));
-        WorkflowRun b = r.buildAndAssertSuccess(p);
+    @Test public void progressiveHtmlPassesAnnotatorState() throws Exception {
+        WorkflowRun b = build();
         long secondAt = JenkinsRule.getLog(b).indexOf("second");
-        assertThat(secondAt, greaterThan(0L));
 
-        JSONObject meta = JSONObject.fromObject(part(progressiveHtml(b, 0, null), "meta"));
+        String state = progressiveHtml(b, 0, null, false).getResponseHeaderValue("X-ConsoleAnnotator");
+        assertThat(state, notNullValue());
+
+        // A later chunk fetched with that state continues the line count rather than starting over.
+        assertThat(progressiveHtml(b, secondAt, state, false).getContentAsString(), not(containsString("<i>line 1</i>")));
+        assertThat(progressiveHtml(b, secondAt, null, false).getContentAsString(), containsString("<i>line 1</i>"));
+    }
+
+    @Test public void streamingProgressiveHtmlPassesAnnotatorState() throws Exception {
+        WorkflowRun b = build();
+        long secondAt = JenkinsRule.getLog(b).indexOf("second");
+
+        JSONObject meta = JSONObject.fromObject(part(progressiveHtml(b, 0, null, true), "meta"));
         assertTrue("streaming meta carries the console annotator", meta.has("consoleAnnotator"));
         String state = meta.getString("consoleAnnotator");
 
-        // A later chunk fetched with that state continues the line count rather than starting over.
-        assertThat(part(progressiveHtml(b, secondAt, state), "text"), not(containsString("<i>line 1</i>")));
-        assertThat(part(progressiveHtml(b, secondAt, null), "text"), containsString("<i>line 1</i>"));
+        assertThat(part(progressiveHtml(b, secondAt, state, true), "text"), not(containsString("<i>line 1</i>")));
+        assertThat(part(progressiveHtml(b, secondAt, null, true), "text"), containsString("<i>line 1</i>"));
     }
 
-    /** Requests the log the way the console page does: {@code progressive-text.js} asks for {@code multipart/form-data}. */
-    private WebResponse progressiveHtml(WorkflowRun b, long start, String state) throws Exception {
+    private WorkflowRun build() throws Exception {
+        WorkflowJob p = r.createProject(WorkflowJob.class, "p");
+        p.setDefinition(new CpsFlowDefinition("echo 'first'; echo 'second'", true));
+        WorkflowRun b = r.buildAndAssertSuccess(p);
+        assertThat(JenkinsRule.getLog(b).indexOf("second"), greaterThan(0));
+        return b;
+    }
+
+    /** {@code streaming} requests the log the way the console page does: {@code progressive-text.js} asks for {@code multipart/form-data}. */
+    private WebResponse progressiveHtml(WorkflowRun b, long start, String state, boolean streaming) throws Exception {
         JenkinsRule.WebClient wc = r.createWebClient();
         WebRequest req = new WebRequest(new URL(r.getURL(), b.getUrl() + "logText/progressiveHtml"), HttpMethod.POST);
-        req.setAdditionalHeader("Accept", "multipart/form-data, */*");
+        if (streaming) {
+            req.setAdditionalHeader("Accept", "multipart/form-data, */*");
+        }
         if (state != null) {
             req.setAdditionalHeader("X-ConsoleAnnotator", state);
         }
@@ -86,7 +105,7 @@ public class ConsoleAnnotatorsTest {
         }
     }
 
-    @TestExtension("streamingProgressiveHtmlPassesAnnotatorState")
+    @TestExtension
     public static final class LineCounterFactory extends ConsoleAnnotatorFactory<Object> {
         @Override public ConsoleAnnotator<Object> newInstance(Object context) {
             return new LineCounter();
