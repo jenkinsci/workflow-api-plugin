@@ -64,7 +64,7 @@
     <properties>
         <changelist>999999-SNAPSHOT</changelist>
         <!-- https://www.jenkins.io/doc/developer/plugin-development/choosing-jenkins-baseline/ -->
-        <jenkins.baseline>2.541</jenkins.baseline>
+        <jenkins.baseline>2.580</jenkins.baseline>
         <jenkins.version>${jenkins.baseline}.3</jenkins.version>
         <banObsoleteDependencyOverrides.skip>false</banObsoleteDependencyOverrides.skip>
         <no-test-jar>false</no-test-jar>
@@ -76,7 +76,7 @@
             <dependency>
                 <groupId>io.jenkins.tools.bom</groupId>
                 <artifactId>bom-${jenkins.baseline}.x</artifactId>
-                <version>6751.v745d6a_31066a_</version>
+                <version>7499.v83b_a_de8d2a_25</version>
                 <scope>import</scope>
                 <type>pom</type>
             </dependency>
