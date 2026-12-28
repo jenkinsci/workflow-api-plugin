@@ -223,7 +223,6 @@ public class StashManager {
     }
 
     @Restricted(DoNotUse.class) // just for tests, and incompatible with StashAwareArtifactManager
-    @SuppressFBWarnings(value="DM_DEFAULT_ENCODING", justification="test code")
     public static Map<String,Map<String,String>> stashesOf(@NonNull Run<?,?> build) throws IOException {
         Map<String,Map<String,String>> result = new TreeMap<>();
         File[] kids = storage(build).listFiles();
